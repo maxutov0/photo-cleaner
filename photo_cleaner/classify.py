@@ -103,18 +103,19 @@ def classify_image(s: Signals) -> Verdict:
         if s.camera:
             return Verdict("unsure", False, 0.6, "название скриншота, но есть данные камеры")
         return Verdict("screenshot", True, 1, "название скриншота")
-    # Screenshots and text pictures are easily confused, and both are wanted here,
-    # so confidence is judged by their sum. A camera photo of a page has EXIF.
+    # Screenshots and text pictures are easily confused, so confidence is their sum.
     flat = shot + text
-    on_screen = s.png or screen_sized(s.width, s.height) or s.text >= 0.02
+    on_screen = s.png or screen_sized(s.width, s.height)
     if shot >= text and flat >= 0.9 and photo < 0.05 and on_screen and not s.camera:
         return Verdict("screenshot", True, flat, "похоже на экран")
     if text > shot and flat >= 0.8 and photo < 0.1 and s.text >= 0.04:
-        return Verdict("text", True, flat, "почти весь кадр — текст")
+        # Never checked in advance: a scanned contract looks the same as any text.
+        return Verdict("text", False, flat, "почти весь кадр — текст")
     if shot >= 0.6:
         return Verdict("unsure", False, shot, "возможно, скриншот")
-    if s.text < 0.02 and shot < 0.4:
-        # CLIP sees "text" in empty backgrounds; the detector found none.
+    if s.text < 0.02 and shot < 0.4 and text < 0.6:
+        # CLIP sees some "text" in empty backgrounds; the detector found none.
+        # Above that it is trusted: the detector misses small print on distant pages.
         return Verdict("photo", False, 0, "")
     if text >= 0.5:
         return Verdict("unsure", False, text, "возможно, просто текст")

@@ -88,11 +88,12 @@ def test_recovers_interrupted_move(library, con, renamed):
     assert ("Screenshot_2.png" in groups(con)) is not renamed
 
 
-def test_file_that_crashed_last_scan_is_not_retried(library, con, data_dir):
+@pytest.mark.parametrize(("attempts", "group"), [(1, "photo"), (2, "error")])
+def test_file_is_given_up_after_two_interruptions(library, con, data_dir, attempts, group):
     path = library / "IMG_0001.jpg"
-    (data_dir / "in-progress.txt").write_text(str(path), "utf-8")
+    (data_dir / "in-progress.txt").write_text(f"{attempts}\n{path}", "utf-8")
     run_scan(library)
-    assert groups(con)["IMG_0001.jpg"] == "error"
+    assert groups(con)["IMG_0001.jpg"] == group
 
 
 def test_long_paths(tmp_path, con):

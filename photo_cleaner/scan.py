@@ -213,9 +213,12 @@ class Scanner:
         progress = self.progress
         THUMBS_DIR.mkdir(parents=True, exist_ok=True)
         con = db.connect()
-        # A file that crashed the previous run is recorded as an error, not retried.
+        # Names the file being read. Closing the window leaves it behind too, so only
+        # a file that interrupted two runs in a row is given up on.
         marker = DATA_DIR / "in-progress.txt"
-        crashed = marker.read_text("utf-8") if marker.exists() else ""
+        attempts, _, suspect = (
+            marker.read_text("utf-8").partition("\n") if marker.exists() else ("0", "", "")
+        )
         try:
             files = []
             for item in walk(root, progress):
@@ -233,8 +236,9 @@ class Scanner:
                 ).fetchone()
                 stamp = (info.st_size, info.st_mtime_ns, self.mode, "present")
                 if not known or tuple(known) != stamp:
-                    marker.write_text(path, "utf-8", errors="replace")
-                    self._one(con, root, path, kind, info, path == crashed)
+                    tried = int(attempts or 0) if path == suspect else 0
+                    marker.write_text(f"{tried + 1}\n{path}", "utf-8", errors="replace")
+                    self._one(con, root, path, kind, info, tried >= 2)
                 progress["done"] += 1
             # Files deleted or renamed outside the app since the last scan.
             present = {path for path, _, _ in files}
@@ -254,7 +258,7 @@ class Scanner:
         view, width, height = None, None, None
         try:
             if crashed:
-                raise ValueError("файл прервал прошлую проверку")
+                raise ValueError("файл дважды прервал проверку")
             analyse = analyse_image if kind == "image" else analyse_video
             verdict, view, width, height = analyse(path, self.models)
         except Skip:

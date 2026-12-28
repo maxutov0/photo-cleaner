@@ -22,4 +22,6 @@ jobs:
           uv sync --frozen --quiet --group dev || exit /b 1
           .venv-test\Scripts\python -m pytest -q || exit /b 1
           set "UV_PROJECT_ENVIRONMENT="
-          .venv-test\Scripts\python tests\e2e.py cmd /c run.bat || exit /b 1
+          chcp 65001 >nul
+          git worktree add "%RUNNER_TEMP%\Мои программы" HEAD || exit /b 1
+          .venv-test\Scripts\python tests\e2e.py cmd /c "%RUNNER_TEMP%\Мои программы\run.bat" || exit /b 1

@@ -18,9 +18,11 @@ def probs(**known):
         (Signals("Screenshot.png", probs=probs(document=0.8)), "document", False),
         (Signals("паспорт.jpg", probs=probs(text=0.99), text=0.4), "document", False),
         (Signals("1.jpg", probs=probs(document=0.3, text=0.65), text=0.3), "document", False),
-        (Signals("1.jpg", probs=probs(text=0.95), text=0.3), "text", True),
+        (Signals("1.jpg", probs=probs(text=0.95), text=0.3), "text", False),
         (Signals("1.jpg", probs=probs(text=0.6), text=0.3), "unsure", False),
         (Signals("1.png", png=True, probs=probs(screenshot=0.95)), "screenshot", True),
+        (Signals("1.jpg", probs=probs(screenshot=0.95), text=0.3), "unsure", False),
+        (Signals("page.jpg", probs=probs(text=0.86), text=0.001), "unsure", False),
         # A messenger photo without EXIF, with the size of a phone screen.
         (Signals("1.jpg", width=1080, height=1920, probs=probs(photo=0.95)), "photo", False),
         (Signals("shop.jpg", probs=probs(photo=0.9), text=0.05), "photo", False),

@@ -91,6 +91,8 @@ def main() -> None:
             assert found == {"screenshot": 1, "text": 1, "screenrec": 1, "photo": 1, "error": 1}
             assert tree(root) == before
 
+            assert state["groups"]["text"]["checked"] == 0
+            call("/api/check-group", {"group": "text", "checked": True}, token)
             for group in ("screenshot", "text", "screenrec"):
                 file = json.loads(call(f"/api/files?group={group}"))["files"][0]
                 for kind in ("thumb", "full"):
