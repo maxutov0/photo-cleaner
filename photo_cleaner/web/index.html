@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разбор фото</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f3, #161816); --panel: light-dark(#fff, #20231f);
+  --line: light-dark(#d9dcd5, #383d36); --text: light-dark(#1d211b, #eceee9);
+  --muted: light-dark(#5f675a, #a2aa9c); --accent: light-dark(#1f6b4a, #6cc79c);
+  --on-accent: light-dark(#fff, #10231a); --remove: light-dark(#b3392b, #f08a7b);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 20px 20px 110px; }
+h1 { font-size: 22px; margin: 0 0 14px; }
+p { margin: 8px 0; max-width: 75ch; }
+.muted { color: var(--muted); }
+button, input { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#path { flex: 1 1 280px; min-width: 0; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+section { margin-bottom: 20px; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 10px 14px; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; white-space: nowrap; }
+.tabs button[aria-selected=true] { border-bottom-color: var(--accent); font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin: 14px 0; }
+.card { position: relative; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; overflow: hidden; }
+.card.checked { border-color: var(--remove); }
+.card .view { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: var(--bg); }
+.card img { display: block; width: 100%; height: 170px; object-fit: contain; }
+.card label { display: flex; gap: 8px; padding: 8px; cursor: pointer; font-size: 13px; min-height: 58px; }
+.card input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--remove); }
+.card .name { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.badge { position: absolute; top: 6px; left: 6px; background: #000b; color: #fff; font-size: 12px; padding: 1px 7px; border-radius: 4px; }
+.bar { position: fixed; inset: auto 0 0; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); max-width: min(94vw, 1100px); padding: 18px; }
+dialog::backdrop { background: #000a; }
+#viewer img { display: block; max-width: 100%; max-height: 68vh; margin: 0 auto 12px; }
+#viewer .file { overflow-wrap: anywhere; }
+#ask { max-width: 480px; }
+ul { margin: 8px 0; padding-left: 20px; }
+li { margin: 6px 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Разбор фото</h1>
+
+  <section>
+    <form class="row" id="scan-form">
+      <input id="path" aria-label="Папка с фото" placeholder="Папка с фото, например D:\Фото" autocomplete="off" spellcheck="false">
+      <button type="button" id="pick">Выбрать папку</button>
+      <button class="primary" id="start">Проверить</button>
+    </form>
+    <div class="row" id="folders" style="margin-top:8px"></div>
+    <p class="muted">Проверка только читает файлы. Фото никуда не отправляются.</p>
+    <p class="notice" id="names-only" hidden>Модели на этом компьютере не запустились. Сейчас находятся только файлы с названием или размером скриншота, а фото с текстом — нет.</p>
+  </section>
+
+  <section id="progress" hidden>
+    <progress id="meter"></progress>
+    <div class="row" style="justify-content:space-between"><span id="status" role="status"></span><button id="stop">Остановить</button></div>
+    <div class="muted current" id="current"></div>
+  </section>
+  <p class="notice" id="message" role="status" hidden></p>
+
+  <section id="results" hidden>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <p class="muted" id="hint"></p>
+    <div class="row">
+      <button id="all">Отметить все</button><button id="none">Снять все</button>
+      <span style="flex:1"></span>
+      <button id="prev">Назад</button><span id="page"></span><button id="next">Дальше</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="history" hidden>
+    <h2 style="font-size:17px">Уже перенесено</h2>
+    <p class="muted">Файлы лежат в папке на том же диске и ещё занимают место. Когда всё проверишь, удали эту папку сам.</p>
+    <ul id="batches"></ul>
+  </section>
+</main>
+
+<div class="bar" id="bar" hidden><span id="total"></span><button class="primary" id="move">Перенести отмеченные</button></div>
+
+<dialog id="viewer">
+  <img id="full" alt="">
+  <p class="file" id="file"></p><p class="muted" id="why"></p>
+  <div class="row"><button id="mark" class="primary"></button><button id="open">Открыть файл</button><span style="flex:1"></span><button id="v-prev">Предыдущий</button><button id="v-next">Следующий</button><button id="close">Закрыть</button></div>
+</dialog>
+<dialog id="ask"><p id="question"></p><form method="dialog" class="row"><button value="yes" class="primary">Перенести</button><button value="no">Отмена</button></form></dialog>
+
+<script>
+const TOKEN = "__TOKEN__";
+const GROUPS = {
+  screenshot: ["Скриншоты", "Отмечены заранее. Сними отметку с того, что нужно оставить."],
+  text: ["Просто текст", "Почти весь кадр — текст. Отмечены заранее."],
+  screenrec: ["Записи экрана", "Видео с названием записи экрана. Отмечены заранее."],
+  unsure: ["Не уверен", "Не отмечены. Отметь то, что можно убрать."],
+  document: ["Возможно, документы", "Не отмечены. Здесь могут быть паспорта, справки, чеки и билеты."],
+};
+const $ = id => document.getElementById(id);
+let group = "screenshot", page = 0, files = [], state = null, at = 0, wasRunning = false;
+
+const number = n => n.toLocaleString("ru");
+function size(bytes) {
+  const units = ["Б", "КБ", "МБ", "ГБ"];
+  let i = 0;
+  while (bytes >= 1024 && i < 3) { bytes /= 1024; i++; }
+  return bytes.toLocaleString("ru", { maximumFractionDigits: i > 1 ? 1 : 0 }) + " " + units[i];
+}
+function say(text) { $("message").textContent = text; $("message").hidden = !text; }
+async function call(path, body) {
+  const response = await fetch("/api/" + path, body && { method: "POST", headers: { "X-Token": TOKEN }, body: JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+const run = action => async event => {
+  event?.preventDefault();
+  try { await action(event); } catch (error) {
+    say(error instanceof TypeError ? "Программа не отвечает. Проверь, открыто ли её окно." : error.message);
+  }
+};
+function el(tag, props = {}, ...children) { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; }
+
+async function refresh() {
+  state = await call("state");
+  const scan = state.scan, running = scan.running;
+  $("names-only").hidden = state.mode === "ai";
+  $("start").disabled = $("pick").disabled = running;
+  $("progress").hidden = !running;
+  if (running) {
+    if (scan.phase === "list") {
+      $("meter").removeAttribute("value");
+      $("status").textContent = `Ищу файлы: ${number(scan.total)}`;
+    } else {
+      $("meter").max = scan.total || 1; $("meter").value = scan.done;
+      const seconds = scan.done ? (Date.now() / 1000 - scan.started) / scan.done * (scan.total - scan.done) : 0;
+      const left = scan.done < 20 ? "" : seconds < 90 ? ", осталось около минуты" : seconds < 5400 ? `, осталось примерно ${Math.round(seconds / 60)} мин` : `, осталось примерно ${Math.round(seconds / 3600)} ч`;
+      $("status").textContent = `Проверено ${number(scan.done)} из ${number(scan.total)}${left}`;
+    }
+    $("current").textContent = scan.current;
+  }
+  if (wasRunning && !running) {
+    const notes = [scan.error ? `Проверка прервалась. ${scan.error}` : scan.done < scan.total || scan.phase === "list" ? "Проверка остановлена. При следующем запуске она продолжится с этого места." : `Проверено файлов: ${number(scan.done)}.`];
+    if (scan.cloud) notes.push(`Пропущено файлов, которые есть только в облаке: ${number(scan.cloud)}.`);
+    if (scan.unreadable) notes.push(`Не удалось прочитать папок и файлов: ${number(scan.unreadable)}.`);
+    if (state.groups.error.files) notes.push(`Повреждённых файлов: ${number(state.groups.error.files)}. Они остались на месте.`);
+    say(notes.join(" "));
+    await load();
+  }
+  wasRunning = running;
+  if (!$("folders").childElementCount) $("folders").append(...state.folders.map(path => el("button", { type: "button", textContent: path.split(/[\\/]/).pop(), title: path, onclick: () => { $("path").value = path; } })));
+  const found = Object.values(state.groups).some(g => g.files);
+  $("results").hidden = $("bar").hidden = !found;
+  drawTabs(); drawBar(); drawHistory();
+}
+function drawTabs() {
+  const focused = $("tabs").contains(document.activeElement);
+  $("tabs").replaceChildren(...Object.entries(GROUPS).map(([key, [title]]) => {
+    const button = el("button", { textContent: `${title} (${number(state.groups[key].files)})`, onclick: run(() => { group = key; page = 0; return load(); }) });
+    button.role = "tab"; button.ariaSelected = String(key === group);
+    return button;
+  }));
+  if (focused) $("tabs").querySelector("[aria-selected=true]").focus();
+  $("hint").textContent = state.groups[group].files ? GROUPS[group][1] : "Здесь пусто.";
+  const pages = Math.max(1, Math.ceil(state.groups[group].files / 120));
+  $("page").textContent = `${page + 1} из ${pages}`;
+  $("prev").disabled = page === 0; $("next").disabled = page + 1 >= pages;
+}
+function drawBar() {
+  const g = state.groups[group];
+  $("total").textContent = `${GROUPS[group][0]}: отмечено ${number(g.checked)}, ${size(g.checked_size)}`;
+  $("move").disabled = !g.checked || state.scan.running;
+  $("move").title = state.scan.running ? "Доступно после проверки" : "";
+}
+function drawHistory() {
+  $("history").hidden = !state.batches.length;
+  $("batches").replaceChildren(...state.batches.map(b => el("li", {},
+    `${number(b.files)} файлов, ${size(b.size)}: ${b.folder} `,
+    el("button", { textContent: "Вернуть обратно", disabled: state.scan.running, onclick: run(async () => {
+      const result = await call("undo", { batch: b.batch });
+      report(`Возвращено файлов: ${number(result.restored)}.`, result.failed);
+      await reload();
+    }) }))));
+}
+function report(text, failed) {
+  if (failed.length) text += ` Не получилось: ${number(failed.length)}. Например, ${failed[0]}`;
+  say(text);
+}
+async function load() {
+  files = (await call(`files?group=${group}&page=${page}`)).files;
+  $("grid").replaceChildren(...files.map((file, index) => {
+    const name = file.path.split(/[\\/]/).pop();
+    const box = el("input", { type: "checkbox", checked: !!file.checked, onchange: run(() => mark(index, box.checked)) });
+    const card = el("div", { className: "card" + (file.checked ? " checked" : ""), title: file.path },
+      el("button", { className: "view", ariaLabel: "Посмотреть " + name, onclick: () => show(index) }, el("img", { src: "/thumb/" + file.id, loading: "lazy", alt: "" })),
+      el("label", {}, box, el("span", { className: "name", textContent: name })));
+    if (file.kind === "video") card.append(el("span", { className: "badge", textContent: "видео" }));
+    return card;
+  }));
+  if (state) { drawTabs(); drawBar(); }
+}
+async function reload() { state = await call("state"); page = Math.min(page, Math.max(0, Math.ceil(state.groups[group].files / 120) - 1)); await load(); await refresh(); }
+async function mark(index, checked) {
+  const file = files[index], card = $("grid").children[index];
+  try { await call("check", { ids: [file.id], checked }); }
+  catch (error) { card.querySelector("input").checked = !!file.checked; throw error; }
+  file.checked = checked;
+  card.classList.toggle("checked", checked); card.querySelector("input").checked = checked;
+  await refresh();
+}
+function show(index) {
+  const file = files[at = index];
+  $("full").src = "/full/" + file.id;
+  $("file").textContent = file.path;
+  $("why").textContent = `${file.reason}. ${file.width || "?"}×${file.height || "?"}, ${size(file.size)}`;
+  $("mark").textContent = file.checked ? "Оставить" : "Отметить для переноса";
+  $("v-prev").disabled = index === 0; $("v-next").disabled = index === files.length - 1;
+  if (!$("viewer").open) $("viewer").showModal();
+}
+$("mark").onclick = run(async () => { await mark(at, !files[at].checked); show(at); });
+$("open").onclick = run(() => call("open", { id: files[at].id }));
+$("v-prev").onclick = () => show(at - 1);
+$("v-next").onclick = () => show(at + 1);
+$("close").onclick = () => $("viewer").close();
+$("viewer").onkeydown = event => {
+  if (event.key === "ArrowLeft" && at > 0) show(at - 1);
+  if (event.key === "ArrowRight" && at < files.length - 1) show(at + 1);
+};
+$("scan-form").onsubmit = run(async () => { say(""); await call("scan", { path: $("path").value }); wasRunning = true; await refresh(); });
+$("pick").onclick = run(async () => { const { path } = await call("pick", {}); if (path) $("path").value = path; });
+$("stop").onclick = run(() => call("stop", {}));
+$("prev").onclick = run(() => { page--; return load(); });
+$("next").onclick = run(() => { page++; return load(); });
+for (const [id, checked] of [["all", true], ["none", false]]) $(id).onclick = run(async () => { await call("check-group", { group, checked }); await reload(); });
+$("move").onclick = () => {
+  const g = state.groups[group];
+  $("question").textContent = `Перенести файлы из группы «${GROUPS[group][0]}»: ${number(g.checked)}, ${size(g.checked_size)}? Их можно будет вернуть.`;
+  $("ask").returnValue = ""; $("ask").showModal();
+};
+$("ask").onclose = run(async () => {
+  if ($("ask").returnValue !== "yes") return;
+  const result = await call("move", { group });
+  report(`Перенесено файлов: ${number(result.moved)}, ${size(result.size)}.`, result.failed);
+  await reload();
+});
+async function tick() {
+  try { if (state?.scan.running) { await refresh(); if (files.length < 120) await load(); } } catch {}
+  setTimeout(tick, 1500);
+}
+run(async () => { await refresh(); await load(); })(); tick();
+</script>
+</body>
+</html>

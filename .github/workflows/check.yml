@@ -1,0 +1,25 @@
+name: check
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start through run.bat, scan, move, undo
+        shell: cmd
+        env:
+          PYTHONUTF8: "1"
+          UV_PROJECT_ENVIRONMENT: .venv-test
+        run: |
+          pip install --quiet uv==0.14.0 || exit /b 1
+          uv sync --frozen --quiet --group dev || exit /b 1
+          .venv-test\Scripts\python -m pytest -q || exit /b 1
+          set "UV_PROJECT_ENVIRONMENT="
+          .venv-test\Scripts\python tests\e2e.py cmd /c run.bat || exit /b 1
