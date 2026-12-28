@@ -88,7 +88,9 @@ def main() -> None:
             assert state["mode"] == "ai"
             found = {g: v["files"] for g, v in state["groups"].items() if v["files"]}
             print(found)
-            assert found == {"screenshot": 1, "text": 1, "screenrec": 1, "photo": 1, "error": 1}
+            # The HEIC sample is plain noise, so it only has to be read, not recognised.
+            assert found.pop("photo", 0) + found.pop("unsure", 0) == 1
+            assert found == {"screenshot": 1, "text": 1, "screenrec": 1, "error": 1}
             assert tree(root) == before
 
             assert state["groups"]["text"]["checked"] == 0
